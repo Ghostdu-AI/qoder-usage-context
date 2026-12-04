@@ -14,7 +14,7 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
-const VERSION = '0.3.3';
+const VERSION = '0.3.4';
 const SERVER_NAME = 'qoder-usage-context';
 const RESOURCE_URI = `ui://qoder-usage-context/dashboard/v${VERSION}.html`;
 const UI_META = {
@@ -139,7 +139,7 @@ function usageText(usage, days, groupBy) {
   if (usage.hasTokenData) {
     const hit = usage.cacheHitRate === null ? '—' : usage.cacheHitRate + '%';
     lines.push(
-      `Token 明细：输入 ${fmtTokens(usage.inputTokens)}（含缓存读 ${fmtTokens(usage.cacheReadTokens)}）· 输出 ${fmtTokens(usage.outputTokens)} · 缓存命中 ${hit} · 新增 ${fmtTokens(usage.newTokens)}`
+      `Token 明细：新增输入 ${fmtTokens(usage.newInputTokens)} · 输出 ${fmtTokens(usage.outputTokens)} · 缓存命中 ${hit} · 新增合计 ${fmtTokens(usage.newTokens)}（原始输入 ${fmtTokens(usage.inputTokens)}，其中缓存读 ${fmtTokens(usage.cacheReadTokens)}）`
     );
   }
   if (groupBy === 'day') {
@@ -154,7 +154,7 @@ function usageText(usage, days, groupBy) {
       }
       const hit = model.cacheHitRate === null ? '—' : model.cacheHitRate + '%';
       lines.push(
-        `${model.displayName}：Credits ${fmtNumber(model.credits, 2)} · 输入 ${fmtTokens(model.input)} · 输出 ${fmtTokens(model.output)} · 缓存命中 ${hit} · 新增 ${fmtTokens(model.newTokens)}`
+        `${model.displayName}：Credits ${fmtNumber(model.credits, 2)} · 新增输入 ${fmtTokens(model.newInputTokens)} · 输出 ${fmtTokens(model.output)} · 缓存命中 ${hit}`
       );
     }
   }
@@ -226,6 +226,7 @@ async function callTool(name, args = {}) {
       credits: usage.credits,
       tokens: usage.newTokens,
       newTokens: usage.newTokens,
+      newInputTokens: usage.newInputTokens,
       processedTokens: usage.processedTokens,
       messages: usage.messages,
       sessions: usage.sessions,
