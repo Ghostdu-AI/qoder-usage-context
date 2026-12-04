@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>用量与上下文管家</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1d212a;
+    --border: #2a2f3a;
+    --text: #e8eaed;
+    --muted: #9aa3af;
+    --accent: #35c46a;
+    --warn: #f2994a;
+    --danger: #eb5757;
+    --track: #262b35;
+  }
+  html[data-theme="light"] {
+    --bg: #f5f7f6;
+    --panel: #ffffff;
+    --panel-2: #f0f3f1;
+    --border: #dfe4e1;
+    --text: #1c2321;
+    --muted: #67716c;
+    --accent: #1f9d55;
+    --warn: #c97a22;
+    --danger: #c23b3b;
+    --track: #e6ebe8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow-x: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  .wrap { padding: 14px 14px 18px; max-width: 1180px; margin: 0 auto; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 16px; margin: 0 0 2px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 11.5px; }
+  button {
+    font: inherit; color: var(--text); background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 5px 10px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .55; cursor: default; }
+  .tabs { display: flex; gap: 6px; margin: 12px 0; }
+  .tabs button.active { border-color: var(--accent); color: var(--accent); background: transparent; }
+  .actions { display: flex; align-items: center; gap: 8px; }
+  .loading { color: var(--muted); font-size: 11px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .kpi .label { color: var(--muted); font-size: 11px; }
+  .kpi .value { font-size: 20px; font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi .hint { color: var(--muted); font-size: 10.5px; margin-top: 1px; }
+  section { margin-top: 16px; }
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .sec-head h2 { font-size: 13px; margin: 0; font-weight: 600; }
+  .sec-head .note { color: var(--muted); font-size: 11px; white-space: normal; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+  #model-card { overflow-x: auto; }
+  table { width: 100%; min-width: 660px; border-collapse: collapse; }
+  th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; }
+  .model { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .alias { color: var(--muted); font-size: 10px; margin-top: 1px; }
+  .ctx-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ctx { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+  .ctx.risk { border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); }
+  .ctx-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ctx-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+  .badge { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .badge.risk { color: var(--warn); border-color: var(--warn); }
+  .badge.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 60%, var(--border)); }
+  .badge.ok { color: var(--accent); border-color: var(--accent); }
+  .ctx-meta { color: var(--muted); font-size: 11px; margin-top: 3px; }
+  .pct-row { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 4px; }
+  .pct { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .fill { height: 100%; display: flex; border-radius: 999px; overflow: hidden; }
+  .fill span { display: block; height: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; color: var(--muted); font-size: 11px; }
+  .legend i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; }
+  .advice { margin-top: 6px; font-size: 11.5px; color: var(--warn); }
+  .empty, .error { padding: 18px; text-align: center; color: var(--muted); }
+  .error { color: var(--danger); }
+  footer { margin-top: 16px; color: var(--muted); font-size: 10.5px; line-height: 1.6; }
+  code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10.5px; }
+  @media (max-width: 620px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wrap { padding: 10px 10px 14px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>用量与上下文管家</h1>
+      <div class="sub">Credits / Token 用量 + 上下文占用体检 · 本机只读</div>
+    </div>
+    <div class="actions">
+      <span class="loading" id="loading" hidden>更新中…</span>
+      <button id="refresh" title="重新读取本机数据">刷新</button>
+    </div>
+  </header>
+
+  <div class="tabs" id="tabs">
+    <button data-days="1">今天</button>
+    <button data-days="7" class="active">近 7 天</button>
+    <button data-days="30">近 30 天</button>
+  </div>
+
+  <div class="kpis" id="kpis">
+    <div class="kpi"><div class="label">Credits</div><div class="value">—</div><div class="hint">会话计费</div></div>
+    <div class="kpi"><div class="label">Token</div><div class="value">—</div><div class="hint">仅可测请求</div></div>
+    <div class="kpi"><div class="label">会话</div><div class="value">—</div><div class="hint">有消息的会话</div></div>
+    <div class="kpi"><div class="label">消息</div><div class="value">—</div><div class="hint">窗口内消息数</div></div>
+  </div>
+
+  <section>
+    <div class="sec-head">
+      <h2>按模型</h2>
+      <span class="note" id="model-note"></span>
+    </div>
+    <div class="card" id="model-card">
+      <div class="empty">加载中…</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>上下文占用</h2>
+      <span class="note" id="ctx-note"></span>
+    </div>
+    <div class="ctx-list" id="ctx-list">
+      <div class="card empty">加载中…</div>
+    </div>
+  </section>
+
+  <footer id="footer"></footer>
+</div>
+
+<script>
+(() => {
+  const IS_HOST = window.parent && window.parent !== window;
+  const CAT_COLORS = {
+    system_prompt: '#6ea8fe',
+    system_tools: '#8bd450',
+    skills: '#f2c94c',
+    messages: '#56ccf2',
+    other: '#b8bfc9',
+    auto_compact: '#f2994a',
+  };
+  const state = { days: 7, data: null };
+  let seq = 1;
+  let requestSeq = 0;
+  let busyCount = 0;
+  let initialTimer = null;
+  const pending = new Map();
+  let hostReady = false;
+
+  const el = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const fmtInt = (n) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 }).format(Number(n) || 0);
+  const fmtNum = (n) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(Number(n) || 0);
+  const fmtTokens = (n) => {
+    n = Number(n) || 0;
+    if (n >= 1e8) return (n / 1e8).toFixed(2) + ' 亿';
+    if (n >= 1e4) return (n / 1e4).toFixed(1) + ' 万';
+    return fmtInt(n);
+  };
+
+  function applyTheme(payload) {
+    const theme = payload?.theme || payload?.hostContext?.theme || payload?.appearance;
+    if (theme === 'light' || theme === 'dark') {
+      document.documentElement.dataset.theme = theme;
+    }
+  }
+
+  function applyToolResult(payload) {
+    const data =
+      payload?.structuredContent ||
+      payload?.result?.structuredContent ||
+      payload?.toolResult?.structuredContent;
+    if (!data || !data.usage || !data.source) return;
+    if (Number(data.source.days) !== state.days) return;
+    requestSeq += 1;
+    state.data = data;
+    renderData(data);
+    if (initialTimer) {
+      clearTimeout(initialTimer);
+      initialTimer = null;
+    }
+  }
+
+  function rpc(method, params, timeout = 60000) {
+    return new Promise((resolve, reject) => {
+      const id = seq++;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error('宿主响应超时'));
+      }, timeout);
+      pending.set(id, { resolve, reject, timer });
+      window.parent.postMessage({ jsonrpc: '2.0', id, method, params: params || {} }, '*');
+    });
+  }
+
+  window.addEventListener('message', (event) => {
+    const msg = event.data;
+    if (!msg || msg.jsonrpc !== '2.0') return;
+    if (msg.id !== undefined && msg.id !== null && pending.has(msg.id)) {
+      const entry = pending.get(msg.id);
+      pending.delete(msg.id);
+      clearTimeout(entry.timer);
+      if (msg.error) entry.reject(new Error(msg.error.message || '调用失败'));
+      else entry.resolve(msg.result);
+      return;
+    }
+    if (msg.method === 'ui/notifications/host-context-changed') applyTheme(msg.params);
+    if (msg.method === 'ui/notifications/tool-result') applyToolResult(msg.params);
+    if (msg.method === 'ui/resource-teardown') { /* 宿主关闭页面，无需处理 */ }
+  });
+
+  async function fetchData(days, force) {
+    if (hostReady) {
+      const args = { days };
+      if (force) args.refresh = true;
+      const result = await rpc('tools/call', { name: 'dashboard_data', arguments: args });
+      if (result && result.structuredContent) return result.structuredContent;
+      throw new Error('宿主未返回看板数据');
+    }
+    const query = '/api/dashboard?days=' + encodeURIComponent(days) + (force ? '&refresh=1' : '');
+    const res = await fetch(query, { cache: 'no-store' });
+    if (!res.ok) throw new Error('接口返回 ' + res.status);
+    return res.json();
+  }
+
+  function renderKpis(data) {
+    const u = data.usage;
+    const values = [
+      [fmtNum(u.credits), '会话计费'],
+      [u.hasTokenData ? fmtTokens(u.newTokens) : '未上报', u.hasTokenData ? '输入−缓存读+输出' : '本机日志未上报'],
+      [fmtInt(u.sessions), '有消息的会话'],
+      [fmtInt(u.messages), '窗口内消息数'],
+    ];
+    const cards = document.querySelectorAll('#kpis .kpi');
+    values.forEach(([value, hint], i) => {
+      cards[i].querySelector('.value').textContent = value;
+      cards[i].querySelector('.hint').textContent = hint;
+    });
+  }
+
+  function renderModels(data) {
+    const card = document.getElementById('model-card');
+    card.textContent = '';
+    const rows = data.usage.byModel || [];
+    document.getElementById('model-note').textContent = rows.length ? '按 Credits 排序 · 输入含缓存' : '';
+    if (!rows.length) {
+      const empty = el('div', 'empty', '窗口内没有用量记录。先在 Qoder 里完成一次对话，再刷新。');
+      card.appendChild(empty);
+      return;
+    }
+    const table = el('table');
+    const thead = el('thead');
+    const hr = el('tr');
+    ['模型', 'Credits', '输入', '输出', '缓存命中', '新增'].forEach((h) => {
+      const th = el('th', '', h);
+      if (h === '输入') th.title = '输入已包含缓存读';
+      if (h === '新增') th.title = '输入 − 缓存读 + 输出';
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    const tbody = el('tbody');
+    rows.slice(0, 10).forEach((m) => {
+      const tr = el('tr');
+      const name = el('td', 'model');
+      name.appendChild(el('div', '', m.displayName || m.model));
+      if (m.alias) name.appendChild(el('div', 'alias', m.alias));
+      name.title = m.alias ? `${m.displayName}（${m.alias}）` : (m.displayName || m.model);
+      tr.appendChild(name);
+      tr.appendChild(el('td', '', fmtNum(m.credits)));
+      if (!m.hasTokenData) {
+        const unreported = '未上报';
+        for (let i = 0; i < 4; i += 1) {
+          const cell = el('td', '', unreported);
+          cell.title = '该模型在本机日志里没有 token 明细，只记录 Credits';
+          tr.appendChild(cell);
+        }
+      } else {
+        const inputCell = el('td', '', fmtTokens(m.input));
+        inputCell.title = `含缓存读 ${fmtTokens(m.cacheRead)} · 未缓存 ${fmtTokens(Math.max(0, m.input - m.cacheRead))}`;
+        tr.appendChild(inputCell);
+        tr.appendChild(el('td', '', fmtTokens(m.output)));
+        const hit = el('td', '', m.cacheHitRate === null ? '—' : m.cacheHitRate + '%');
+        hit.title = `缓存读 ${fmtTokens(m.cacheRead)} · 未缓存输入 ${fmtTokens(Math.max(0, m.input - m.cacheRead))}`;
+        tr.appendChild(hit);
+        const total = el('td', '', fmtTokens(m.newTokens));
+        total.title = `输入 ${fmtTokens(m.input)} − 缓存读 ${fmtTokens(m.cacheRead)} + 输出 ${fmtTokens(m.output)}`;
+        tr.appendChild(total);
+      }
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    card.appendChild(table);
+  }
+
+  function renderContext(data) {
+    const list = document.getElementById('ctx-list');
+    list.textContent = '';
+    const ctx = data.context || { sessions: [], riskyCount: 0, threshold: 0.85 };
+    document.getElementById('ctx-note').textContent = ctx.sessions.length
+      ? ctx.riskyCount > 0
+        ? ctx.riskyCount + ' 个会话达到 ' + Math.round(ctx.threshold * 100) + '% 阈值'
+        : '均在阈值内'
+      : '';
+    if (!ctx.sessions.length) {
+      list.appendChild(el('div', 'card empty', '没有可读的上下文快照。打开一个已有对话的任务后再刷新。'));
+      return;
+    }
+    for (const s of ctx.sessions) {
+      const card = el('div', 'ctx' + (s.risk ? ' risk' : ''));
+      const top = el('div', 'ctx-top');
+      const title = el('div', 'ctx-title', s.title || ('会话 ' + String(s.sessionId).slice(0, 8)));
+      title.title = (s.title || '') + '\n' + s.sessionId + (s.cwd ? '\n' + s.cwd : '');
+      top.appendChild(title);
+      const badgeText = s.stale ? '快照过期' : s.risk ? '偏紧' : s.percent >= 70 ? '偏高' : '正常';
+      const badgeClass = s.stale ? '' : s.risk ? 'risk' : s.percent >= 70 ? 'warn' : 'ok';
+      top.appendChild(el('span', 'badge ' + badgeClass, badgeText));
+      card.appendChild(top);
+
+      const meta = el('div', 'ctx-meta');
+      const bits = [s.modelDisplay || s.model];
+      if (s.updatedAt) bits.push(new Date(s.updatedAt).toLocaleString('zh-CN', { hour12: false }));
+      if (s.autoCompactThreshold) bits.push('自动压缩阈值 ' + s.autoCompactThreshold + '%');
+      if (s.state) bits.push(s.state);
+      meta.textContent = bits.join(' · ');
+      card.appendChild(meta);
+
+      const pctRow = el('div', 'pct-row');
+      pctRow.appendChild(el('span', 'pct', s.percent.toFixed(1) + '%'));
+      pctRow.appendChild(el('span', 'ctx-meta', s.tokenCountsAvailable ? '含 token 明细' : '仅比例估算'));
+      card.appendChild(pctRow);
+
+      const bar = el('div', 'bar');
+      const fill = el('div', 'fill');
+      fill.style.width = Math.min(100, Math.max(0, s.percent)) + '%';
+      const cats = (s.categories || []).filter((c) => c.percent > 0);
+      const total = cats.reduce((sum, c) => sum + c.percent, 0) || 1;
+      cats.forEach((c) => {
+        const seg = el('span');
+        seg.style.width = (c.percent / total) * 100 + '%';
+        seg.style.background = CAT_COLORS[c.type] || '#9aa3af';
+        seg.title = c.label + ' ' + c.percent + '%';
+        fill.appendChild(seg);
+      });
+      bar.appendChild(fill);
+      card.appendChild(bar);
+
+      if (cats.length) {
+        const legend = el('div', 'legend');
+        cats.forEach((c) => {
+          const item = el('span');
+          const dot = el('i');
+          dot.style.background = CAT_COLORS[c.type] || '#9aa3af';
+          item.appendChild(dot);
+          item.appendChild(document.createTextNode(c.label + ' ' + c.percent + '%'));
+          legend.appendChild(item);
+        });
+        card.appendChild(legend);
+      }
+
+      const stats = s.stats;
+      if (stats) {
+        const line = el('div', 'ctx-meta');
+        line.textContent =
+          '消息 ' + (stats.messageCount ?? '-') +
+          ' · 工具 ' + (stats.toolCalls?.total ?? '-') +
+          ' · 改动 +' + (stats.linesChanged?.added ?? 0) + '/-' + (stats.linesChanged?.removed ?? 0) + ' 行';
+        card.appendChild(line);
+      }
+      if (s.advice && s.advice !== '正常') card.appendChild(el('div', 'advice', s.advice));
+      list.appendChild(card);
+    }
+  }
+
+  function renderFooter(data) {
+    const footer = document.getElementById('footer');
+    footer.textContent = '';
+    const line1 = el('div', '', '数据：' + (data.source?.dbFile || '本机 main.sqlite') + ' + 会话日志（只读）');
+    line1.title = data.source?.dbFile || '';
+    footer.appendChild(line1);
+    footer.appendChild(el('div', '', '生成时间：' + new Date(data.generatedAt).toLocaleString('zh-CN', { hour12: false })));
+    footer.appendChild(el('div', '', data.source?.tokenNote || ''));
+    footer.appendChild(el('div', '', '上下文为各会话最新快照，不受顶部时间窗口影响。'));
+    footer.appendChild(el('div', '', data.source?.privacy || ''));
+  }
+
+  function renderError(error) {
+    const card = document.getElementById('model-card');
+    card.textContent = '';
+    const box = el('div', 'error', '读取失败：' + error.message);
+    card.appendChild(box);
+    const list = document.getElementById('ctx-list');
+    list.textContent = '';
+    const hint = IS_HOST
+      ? '请确认插件已启用，并重启 Qoder 后重试。'
+      : '当前是浏览器预览模式，请用 node server/index.mjs --serve 启动后再打开。';
+    list.appendChild(el('div', 'card empty', hint));
+  }
+
+  function renderData(data) {
+    renderKpis(data);
+    renderModels(data);
+    renderContext(data);
+    renderFooter(data);
+  }
+
+  function setBusy(delta) {
+    busyCount = Math.max(0, busyCount + delta);
+    document.getElementById('refresh').disabled = busyCount > 0;
+    document.getElementById('loading').hidden = busyCount === 0;
+  }
+
+  async function load(days, { force = false } = {}) {
+    const token = ++requestSeq;
+    setBusy(1);
+    try {
+      const data = await fetchData(days, force);
+      if (token !== requestSeq) return;
+      state.data = data;
+      renderData(data);
+    } catch (error) {
+      if (token !== requestSeq) return;
+      renderError(error);
+    } finally {
+      setBusy(-1);
+    }
+  }
+
+  document.getElementById('tabs').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-days]');
+    if (!btn) return;
+    state.days = Number(btn.dataset.days) || 7;
+    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b === btn));
+    load(state.days);
+  });
+  document.getElementById('refresh').addEventListener('click', () => load(state.days, { force: true }));
+
+  async function boot() {
+    if (IS_HOST) {
+      try {
+        const host = await rpc('ui/initialize', {
+          appInfo: { name: 'qoder-usage-context', version: '0.1.0' },
+          appCapabilities: {},
+          protocolVersion: '2026-01-26',
+        });
+        applyTheme(host);
+        window.parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} }, '*');
+        hostReady = true;
+      } catch (error) {
+        hostReady = false;
+      }
+    }
+    const forced = new URLSearchParams(location.search).get('theme');
+    if (forced === 'dark' || forced === 'light') {
+      document.documentElement.dataset.theme = forced;
+    } else if (!IS_HOST) {
+      const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+      document.documentElement.dataset.theme = prefersLight ? 'light' : 'dark';
+    }
+    if (hostReady) {
+      initialTimer = setTimeout(() => {
+        initialTimer = null;
+        if (!state.data) load(state.days);
+      }, 800);
+    } else {
+      load(state.days);
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
