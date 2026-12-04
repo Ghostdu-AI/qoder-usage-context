@@ -47,28 +47,61 @@
   }
   button:hover { border-color: var(--accent); }
   button:disabled { opacity: .55; cursor: default; }
-  .tabs { display: flex; gap: 6px; margin: 12px 0; }
-  .tabs button.active { border-color: var(--accent); color: var(--accent); background: transparent; }
   .actions { display: flex; align-items: center; gap: 8px; }
   .loading { color: var(--muted); font-size: 11px; }
-  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .range { display: flex; gap: 6px; margin: 12px 0 8px; flex-wrap: wrap; }
+  .range button.active { border-color: var(--accent); color: var(--accent); background: transparent; }
+  .nav { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 12px; overflow-x: auto; }
+  .nav button {
+    border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+    background: transparent; padding: 7px 12px; color: var(--muted); white-space: nowrap;
+  }
+  .nav button:hover { color: var(--text); border-bottom-color: var(--border); }
+  .nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .panel[hidden] { display: none; }
+  .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; min-width: 0; }
   .kpi .label { color: var(--muted); font-size: 11px; }
   .kpi .value { font-size: 20px; font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .kpi .hint { color: var(--muted); font-size: 10.5px; margin-top: 1px; }
+  .kpi .hint { color: var(--muted); font-size: 10.5px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .price-row {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    margin-top: 9px; color: var(--muted); font-size: 14px;
+  }
+  .price-row select, .price-row input {
+    font: inherit; color: var(--text); background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px;
+  }
+  .price-row select { padding-right: 4px; }
+  .price-row input { width: 104px; font-variant-numeric: tabular-nums; }
+  .price-row .note { color: var(--muted); }
+  .link-btn {
+    border: 0; background: transparent; color: var(--accent); padding: 2px 4px;
+    font-size: 14px; border-radius: 4px;
+  }
+  .link-btn:hover { text-decoration: underline; border-color: transparent; }
   section { margin-top: 16px; }
   .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
   .sec-head h2 { font-size: 13px; margin: 0; font-weight: 600; }
   .sec-head .note { color: var(--muted); font-size: 11px; white-space: normal; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
-  #model-card { overflow-x: auto; }
-  table { width: 100%; min-width: 660px; border-collapse: collapse; }
+  .table-card { overflow-x: auto; }
+  table { width: 100%; min-width: 760px; border-collapse: collapse; }
   th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
   th:first-child, td:first-child { text-align: left; }
   tr:last-child td { border-bottom: 0; }
-  th { color: var(--muted); font-weight: 500; font-size: 11px; }
-  .model { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; }
+  .pager {
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+    padding: 8px 10px; border-top: 1px solid var(--border);
+    font-size: 11.5px; color: var(--muted);
+  }
+  .pager button { padding: 3px 9px; font-size: 11.5px; }
+  .pager .pager-info { font-variant-numeric: tabular-nums; }
+  .model { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .alias { color: var(--muted); font-size: 10px; margin-top: 1px; }
+  .session-title { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .session-id { color: var(--muted); font-size: 10px; margin-top: 1px; font-variant-numeric: tabular-nums; }
   .ctx-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .ctx { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; min-width: 0; }
   .ctx.risk { border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); }
@@ -89,9 +122,13 @@
   .advice { margin-top: 6px; font-size: 11.5px; color: var(--warn); }
   .empty, .error { padding: 18px; text-align: center; color: var(--muted); }
   .error { color: var(--danger); }
-  footer { margin-top: 16px; color: var(--muted); font-size: 10.5px; line-height: 1.6; }
+  .banner-error {
+    color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 50%, var(--border));
+    background: color-mix(in srgb, var(--danger) 8%, var(--panel));
+    border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; font-size: 12px;
+  }
   code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10.5px; }
-  @media (max-width: 620px) {
+  @media (max-width: 760px) {
     .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .wrap { padding: 10px 10px 14px; }
   }
@@ -102,7 +139,7 @@
   <header>
     <div>
       <h1>用量与上下文管家</h1>
-      <div class="sub">Credits / Token 用量 + 上下文占用体检 · 本机只读</div>
+      <div class="sub">Credits / 费用 / 请求 / 首字耗时 + 上下文体检 · 本机只读</div>
     </div>
     <div class="actions">
       <span class="loading" id="loading" hidden>更新中…</span>
@@ -110,30 +147,75 @@
     </div>
   </header>
 
-  <div class="tabs" id="tabs">
+  <div class="range" id="range">
     <button data-days="1">今天</button>
     <button data-days="7" class="active">近 7 天</button>
     <button data-days="30">近 30 天</button>
   </div>
 
-  <div class="kpis" id="kpis">
-    <div class="kpi"><div class="label">Credits</div><div class="value">—</div><div class="hint">会话计费</div></div>
-    <div class="kpi"><div class="label">Token</div><div class="value">—</div><div class="hint">仅可测请求</div></div>
-    <div class="kpi"><div class="label">会话</div><div class="value">—</div><div class="hint">有消息的会话</div></div>
-    <div class="kpi"><div class="label">消息</div><div class="value">—</div><div class="hint">窗口内消息数</div></div>
+  <div class="nav" id="nav">
+    <button data-tab="overview" class="active">概览</button>
+    <button data-tab="sessions">会话</button>
+    <button data-tab="models">模型</button>
+    <button data-tab="context">上下文</button>
   </div>
 
-  <section>
-    <div class="sec-head">
-      <h2>按模型</h2>
-      <span class="note" id="model-note"></span>
+  <div id="error" class="banner-error" hidden></div>
+
+  <section class="panel" data-panel="overview">
+    <div class="kpis" id="kpis">
+      <div class="kpi"><div class="label">Credits</div><div class="value">—</div><div class="hint">会话计费</div></div>
+      <div class="kpi"><div class="label">费用估算</div><div class="value">—</div><div class="hint">按 Credits × 单价</div></div>
+      <div class="kpi"><div class="label">请求数</div><div class="value">—</div><div class="hint">含同轮多次调用</div></div>
+      <div class="kpi"><div class="label">首字耗时</div><div class="value">—</div><div class="hint">thinking 时间戳代理</div></div>
+      <div class="kpi"><div class="label">Token</div><div class="value">—</div><div class="hint">仅可测请求</div></div>
+      <div class="kpi"><div class="label">会话</div><div class="value">—</div><div class="hint">有消息的会话</div></div>
     </div>
-    <div class="card" id="model-card">
+
+    <div class="price-row">
+      <span>费用单价</span>
+      <select id="currency" aria-label="币种">
+        <option value="¥" selected>¥</option>
+        <option value="$">$</option>
+      </select>
+      <input id="price" type="number" min="0" step="0.0001" aria-label="每 Credit 单价" />
+      <span>/ Credit</span>
+      <span class="note" id="price-note"></span>
+      <button class="link-btn" id="price-reset" type="button">重置</button>
+    </div>
+
+    <section>
+      <div class="sec-head">
+        <h2>每日用量</h2>
+        <span class="note" id="daily-note"></span>
+      </div>
+      <div class="card table-card" id="daily-card">
+        <div class="empty">加载中…</div>
+      </div>
+    </section>
+  </section>
+
+  <section class="panel" data-panel="sessions" hidden>
+    <div class="sec-head">
+      <h2>会话明细</h2>
+      <span class="note" id="session-note"></span>
+    </div>
+    <div class="card table-card" id="session-card">
       <div class="empty">加载中…</div>
     </div>
   </section>
 
-  <section>
+  <section class="panel" data-panel="models" hidden>
+    <div class="sec-head">
+      <h2>按模型</h2>
+      <span class="note" id="model-note"></span>
+    </div>
+    <div class="card table-card" id="model-card">
+      <div class="empty">加载中…</div>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="context" hidden>
     <div class="sec-head">
       <h2>上下文占用</h2>
       <span class="note" id="ctx-note"></span>
@@ -142,8 +224,6 @@
       <div class="card empty">加载中…</div>
     </div>
   </section>
-
-  <footer id="footer"></footer>
 </div>
 
 <script>
@@ -157,7 +237,13 @@
     other: '#b8bfc9',
     auto_compact: '#f2994a',
   };
-  const state = { days: 7, data: null };
+  const PRICE_KEY = 'qoder-usage-context:price:v2';
+  const CURRENCY_KEY = 'qoder-usage-context:currency:v2';
+  const state = { days: 7, data: null, tab: 'overview' };
+  const PAGE_SIZE = 10;
+  const CTX_PAGE_SIZE = 5;
+  const paging = { daily: 1, sessions: 1, models: 1, context: 1 };
+  const priceState = { value: null, symbol: '¥' };
   let seq = 1;
   let requestSeq = 0;
   let busyCount = 0;
@@ -179,6 +265,80 @@
     if (n >= 1e4) return (n / 1e4).toFixed(1) + ' 万';
     return fmtInt(n);
   };
+  const fmtDuration = (value) => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0) return '—';
+    if (n < 1000) return Math.round(n) + 'ms';
+    if (n < 60000) return (n / 1000).toFixed(1) + 's';
+    const minutes = Math.floor(n / 60000);
+    const seconds = Math.round((n % 60000) / 1000);
+    return minutes + 'm' + (seconds ? ' ' + seconds + 's' : '');
+  };
+  const fmtCost = (value) => {
+    const n = Number(value) || 0;
+    const symbol = priceState.symbol || '¥';
+    if (n === 0) return symbol + '0.00';
+    if (n < 0.01) return symbol + n.toFixed(4);
+    if (n < 1) return symbol + n.toFixed(3);
+    return symbol + n.toFixed(2);
+  };
+  const fmtWhen = (ts) => {
+    const n = Number(ts) || 0;
+    if (!n) return '—';
+    return new Date(n).toLocaleString('zh-CN', {
+      month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+  };
+  const currentPrice = () => {
+    const n = Number(priceState.value);
+    return Number.isFinite(n) && n >= 0 ? n : 0.04;
+  };
+  const costOfCredits = (credits) => (Number(credits) || 0) * currentPrice();
+
+  function loadStoredPrice() {
+    try {
+      const raw = localStorage.getItem(PRICE_KEY);
+      if (raw !== null) {
+        const n = Number(raw);
+        if (Number.isFinite(n) && n >= 0) priceState.value = n;
+      }
+      const currency = localStorage.getItem(CURRENCY_KEY);
+      if (currency === '$' || currency === '¥') priceState.symbol = currency;
+    } catch {
+      // localStorage 不可用时使用服务端默认值
+    }
+  }
+
+  function saveStoredPrice() {
+    try {
+      localStorage.setItem(PRICE_KEY, String(priceState.value));
+      localStorage.setItem(CURRENCY_KEY, priceState.symbol);
+    } catch {
+      // 忽略隐私模式或宿主沙箱限制
+    }
+  }
+
+  function ensurePrice(data) {
+    if (priceState.value === null) {
+      const pricing = data?.usage?.pricing || {};
+      const n = Number(pricing.pricePerCredit);
+      priceState.value = Number.isFinite(n) && n >= 0 ? n : 0.04;
+      if (pricing.symbol === '$' || pricing.symbol === '¥') priceState.symbol = pricing.symbol;
+    }
+    syncPriceControls(data);
+  }
+
+  function syncPriceControls(data) {
+    const input = document.getElementById('price');
+    const select = document.getElementById('currency');
+    const note = document.getElementById('price-note');
+    if (input) input.value = String(Number(Number(priceState.value).toFixed(6)));
+    if (select) select.value = priceState.symbol;
+    if (note) {
+      const source = data?.usage?.pricing?.source || '¥40 / 1,000 Credits';
+      note.textContent = '默认 ' + source + ' · 仅影响本页展示';
+    }
+  }
 
   function applyTheme(payload) {
     const theme = payload?.theme || payload?.hostContext?.theme || payload?.appearance;
@@ -245,35 +405,178 @@
     return res.json();
   }
 
+  function resetPaging() {
+    paging.daily = 1;
+    paging.sessions = 1;
+    paging.models = 1;
+    paging.context = 1;
+  }
+
+  function appendPager(card, key, total, rerender, pageSize = PAGE_SIZE) {
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    paging[key] = Math.min(Math.max(1, paging[key]), pages);
+    const pager = el('div', 'pager');
+    const prev = el('button', '', '上一页');
+    prev.type = 'button';
+    prev.disabled = paging[key] <= 1;
+    prev.addEventListener('click', () => { paging[key] -= 1; rerender(); });
+    const next = el('button', '', '下一页');
+    next.type = 'button';
+    next.disabled = paging[key] >= pages;
+    next.addEventListener('click', () => { paging[key] += 1; rerender(); });
+    pager.appendChild(prev);
+    pager.appendChild(el('span', 'pager-info', '第 ' + paging[key] + ' / ' + pages + ' 页 · 共 ' + fmtInt(total) + ' 条'));
+    pager.appendChild(next);
+    card.appendChild(pager);
+  }
+
   function renderKpis(data) {
     const u = data.usage;
+    const latencyValue = u.firstTokenSamples ? fmtDuration(u.avgFirstTokenMs) : '—';
+    const latencyHint = u.firstTokenSamples
+      ? '中位 ' + fmtDuration(u.p50FirstTokenMs) + ' · ' + fmtInt(u.firstTokenSamples) + ' 次可测'
+      : '没有 thinking 时间戳';
     const values = [
       [fmtNum(u.credits), '会话计费'],
+      [fmtCost(costOfCredits(u.credits)), 'Credits × 单价，非账单'],
+      [fmtInt(u.requests), '日志 ' + fmtInt(u.loggedRequests) + ' 次 · 含同轮多次调用'],
+      [latencyValue, latencyHint],
       [u.hasTokenData ? fmtTokens(u.newTokens) : '未上报', u.hasTokenData ? '输入−缓存读+输出' : '本机日志未上报'],
-      [fmtInt(u.sessions), '有消息的会话'],
-      [fmtInt(u.messages), '窗口内消息数'],
+      [fmtInt(u.sessions), '消息 ' + fmtInt(u.messages)],
     ];
     const cards = document.querySelectorAll('#kpis .kpi');
     values.forEach(([value, hint], i) => {
+      if (!cards[i]) return;
       cards[i].querySelector('.value').textContent = value;
       cards[i].querySelector('.hint').textContent = hint;
     });
+  }
+
+  function renderDaily(data) {
+    const card = document.getElementById('daily-card');
+    card.textContent = '';
+    const rows = (data.usage.byDay || []).slice().reverse();
+    document.getElementById('daily-note').textContent = rows.length
+      ? rows.length + ' 天有记录 · 按日期倒序'
+      : '';
+    if (!rows.length) {
+      card.appendChild(el('div', 'empty', '窗口内没有用量记录。'));
+      return;
+    }
+    paging.daily = Math.min(paging.daily, Math.max(1, Math.ceil(rows.length / PAGE_SIZE)));
+    const pageRows = rows.slice((paging.daily - 1) * PAGE_SIZE, paging.daily * PAGE_SIZE);
+    const table = el('table');
+    const thead = el('thead');
+    const hr = el('tr');
+    ['日期', 'Credits', '费用', '请求', '首字耗时', 'Token'].forEach((h) => {
+      hr.appendChild(el('th', '', h));
+    });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    const tbody = el('tbody');
+    pageRows.forEach((d) => {
+      const tr = el('tr');
+      const dateCell = el('td', '', String(d.date || '').slice(5));
+      dateCell.title = d.date || '';
+      tr.appendChild(dateCell);
+      tr.appendChild(el('td', '', fmtNum(d.credits)));
+      tr.appendChild(el('td', '', fmtCost(costOfCredits(d.credits))));
+      const req = el('td', '', fmtInt(d.requests));
+      req.title = '日志请求 ' + fmtInt(d.loggedRequests) + ' 次 · 消息 ' + fmtInt(d.messages) + ' 条';
+      tr.appendChild(req);
+      const latency = el('td', '', d.firstTokenSamples ? fmtDuration(d.avgFirstTokenMs) : '—');
+      latency.title = d.firstTokenSamples
+        ? '中位 ' + fmtDuration(d.p50FirstTokenMs) + ' · P90 ' + fmtDuration(d.p90FirstTokenMs) + ' · ' + fmtInt(d.firstTokenSamples) + ' 次可测'
+        : '没有可用的 thinking 时间戳';
+      tr.appendChild(latency);
+      const tokens = el('td', '', d.tokens ? fmtTokens(d.tokens) : '—');
+      tokens.title = d.tokens ? '新增 Token = 输入 − 缓存读 + 输出' : '本机日志没有该日 token 明细';
+      tr.appendChild(tokens);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    card.appendChild(table);
+    appendPager(card, 'daily', rows.length, () => renderDaily(state.data));
+  }
+
+  function renderSessions(data) {
+    const card = document.getElementById('session-card');
+    card.textContent = '';
+    const rows = data.usage.sessionList || data.usage.topSessions || [];
+    const total = data.usage.sessionListTotal ?? rows.length;
+    const truncated = Boolean(data.usage.sessionListTruncated);
+    document.getElementById('session-note').textContent = total
+      ? '共 ' + fmtInt(total) + ' 个会话' + (truncated ? ' · 显示前 ' + rows.length : '') + ' · 按 Credits 排序'
+      : '';
+    if (!rows.length) {
+      card.appendChild(el('div', 'empty', '窗口内没有会话记录。'));
+      return;
+    }
+    paging.sessions = Math.min(paging.sessions, Math.max(1, Math.ceil(rows.length / PAGE_SIZE)));
+    const pageRows = rows.slice((paging.sessions - 1) * PAGE_SIZE, paging.sessions * PAGE_SIZE);
+    const table = el('table');
+    const thead = el('thead');
+    const hr = el('tr');
+    ['会话', '模型', '请求', 'Credits', '费用', 'Token', '首字耗时', '最近活动'].forEach((h) => {
+      hr.appendChild(el('th', '', h));
+    });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    const tbody = el('tbody');
+    pageRows.forEach((s) => {
+      const tr = el('tr');
+      const nameCell = el('td');
+      const title = el('div', 'session-title', s.title || '会话 ' + String(s.sessionId || '').slice(0, 8));
+      title.title = (s.title || '') + '\n' + (s.sessionId || '') + (s.cwd ? '\n' + s.cwd : '');
+      nameCell.appendChild(title);
+      nameCell.appendChild(el('div', 'session-id', String(s.sessionId || '').slice(0, 8) + ' · ' + fmtInt(s.messages) + ' 条消息'));
+      tr.appendChild(nameCell);
+
+      const modelCell = el('td', 'model');
+      modelCell.appendChild(el('div', '', s.modelDisplay || s.model || '未知'));
+      if (s.modelAlias) modelCell.appendChild(el('div', 'alias', s.modelAlias));
+      tr.appendChild(modelCell);
+
+      const req = el('td', '', fmtInt(s.requests));
+      req.title = '日志请求 ' + fmtInt(s.loggedRequests) + ' 次';
+      tr.appendChild(req);
+      tr.appendChild(el('td', '', fmtNum(s.credits)));
+      tr.appendChild(el('td', '', fmtCost(costOfCredits(s.credits))));
+
+      const tokens = el('td', '', s.tokens ? fmtTokens(s.tokens) : '—');
+      tokens.title = s.tokens ? '来自会话日志的新增 Token' : '该会话在本机日志中没有 token 明细';
+      tr.appendChild(tokens);
+
+      const latency = el('td', '', s.firstTokenSamples ? fmtDuration(s.avgFirstTokenMs) : '—');
+      latency.title = s.firstTokenSamples
+        ? '中位 ' + fmtDuration(s.p50FirstTokenMs) + ' · P90 ' + fmtDuration(s.p90FirstTokenMs) + ' · ' + fmtInt(s.firstTokenSamples) + ' 次可测'
+        : '没有可用的 thinking 时间戳';
+      tr.appendChild(latency);
+      tr.appendChild(el('td', '', fmtWhen(s.updatedAt)));
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    card.appendChild(table);
+    appendPager(card, 'sessions', rows.length, () => renderSessions(state.data));
   }
 
   function renderModels(data) {
     const card = document.getElementById('model-card');
     card.textContent = '';
     const rows = data.usage.byModel || [];
-    document.getElementById('model-note').textContent = rows.length ? '按 Credits 排序 · 已扣除缓存读' : '';
+    document.getElementById('model-note').textContent = rows.length
+      ? '按 Credits 排序 · 首字耗时仅统计有 thinking 时间戳的轮次'
+      : '';
     if (!rows.length) {
-      const empty = el('div', 'empty', '窗口内没有用量记录。先在 Qoder 里完成一次对话，再刷新。');
-      card.appendChild(empty);
+      card.appendChild(el('div', 'empty', '窗口内没有用量记录。先在 Qoder 里完成一次对话，再刷新。'));
       return;
     }
+    paging.models = Math.min(paging.models, Math.max(1, Math.ceil(rows.length / PAGE_SIZE)));
+    const pageRows = rows.slice((paging.models - 1) * PAGE_SIZE, paging.models * PAGE_SIZE);
     const table = el('table');
     const thead = el('thead');
     const hr = el('tr');
-    ['模型', 'Credits', '新增输入', '输出', '缓存命中'].forEach((h) => {
+    ['模型', '请求', 'Credits', '费用', '新增输入', '输出', '缓存命中', '首字耗时'].forEach((h) => {
       const th = el('th', '', h);
       if (h === '新增输入') th.title = '输入 − 缓存读';
       hr.appendChild(th);
@@ -281,34 +584,46 @@
     thead.appendChild(hr);
     table.appendChild(thead);
     const tbody = el('tbody');
-    rows.slice(0, 10).forEach((m) => {
+    pageRows.forEach((m) => {
       const tr = el('tr');
       const name = el('td', 'model');
       name.appendChild(el('div', '', m.displayName || m.model));
       if (m.alias) name.appendChild(el('div', 'alias', m.alias));
-      name.title = m.alias ? `${m.displayName}（${m.alias}）` : (m.displayName || m.model);
+      name.title = m.alias ? (m.displayName + '（' + m.alias + '）') : (m.displayName || m.model);
       tr.appendChild(name);
+
+      const req = el('td', '', fmtInt(m.requests));
+      req.title = '日志请求 ' + fmtInt(m.loggedRequests) + ' 次 · 消息 ' + fmtInt(m.messages) + ' 条';
+      tr.appendChild(req);
       tr.appendChild(el('td', '', fmtNum(m.credits)));
+      tr.appendChild(el('td', '', fmtCost(costOfCredits(m.credits))));
+
       if (!m.hasTokenData) {
-        const unreported = '未上报';
         for (let i = 0; i < 3; i += 1) {
-          const cell = el('td', '', unreported);
+          const cell = el('td', '', '未上报');
           cell.title = '该模型在本机日志里没有 token 明细，只记录 Credits';
           tr.appendChild(cell);
         }
       } else {
         const inputCell = el('td', '', fmtTokens(m.newInputTokens));
-        inputCell.title = `原始输入 ${fmtTokens(m.input)} · 其中缓存读 ${fmtTokens(m.cacheRead)}`;
+        inputCell.title = '原始输入 ' + fmtTokens(m.input) + ' · 其中缓存读 ' + fmtTokens(m.cacheRead);
         tr.appendChild(inputCell);
         tr.appendChild(el('td', '', fmtTokens(m.output)));
         const hit = el('td', '', m.cacheHitRate === null ? '—' : m.cacheHitRate + '%');
-        hit.title = `缓存读 ${fmtTokens(m.cacheRead)} · 未缓存输入 ${fmtTokens(Math.max(0, m.input - m.cacheRead))}`;
+        hit.title = '缓存读 ' + fmtTokens(m.cacheRead) + ' · 未缓存输入 ' + fmtTokens(Math.max(0, m.input - m.cacheRead));
         tr.appendChild(hit);
       }
+
+      const latency = el('td', '', m.firstTokenSamples ? fmtDuration(m.avgFirstTokenMs) : '—');
+      latency.title = m.firstTokenSamples
+        ? '中位 ' + fmtDuration(m.p50FirstTokenMs) + ' · P90 ' + fmtDuration(m.p90FirstTokenMs) + ' · ' + fmtInt(m.firstTokenSamples) + ' 次可测'
+        : '没有可用的 thinking 时间戳';
+      tr.appendChild(latency);
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
     card.appendChild(table);
+    appendPager(card, 'models', rows.length, () => renderModels(state.data));
   }
 
   function renderContext(data) {
@@ -324,7 +639,10 @@
       list.appendChild(el('div', 'card empty', '没有可读的上下文快照。打开一个已有对话的任务后再刷新。'));
       return;
     }
-    for (const s of ctx.sessions) {
+    const sessions = ctx.sessions.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    paging.context = Math.min(paging.context, Math.max(1, Math.ceil(sessions.length / CTX_PAGE_SIZE)));
+    const pageSessions = sessions.slice((paging.context - 1) * CTX_PAGE_SIZE, paging.context * CTX_PAGE_SIZE);
+    for (const s of pageSessions) {
       const card = el('div', 'ctx' + (s.risk ? ' risk' : ''));
       const top = el('div', 'ctx-top');
       const title = el('div', 'ctx-title', s.title || ('会话 ' + String(s.sessionId).slice(0, 8)));
@@ -388,38 +706,46 @@
       if (s.advice && s.advice !== '正常') card.appendChild(el('div', 'advice', s.advice));
       list.appendChild(card);
     }
-  }
-
-  function renderFooter(data) {
-    const footer = document.getElementById('footer');
-    footer.textContent = '';
-    const line1 = el('div', '', '数据：' + (data.source?.dbFile || '本机 main.sqlite') + ' + 会话日志（只读）');
-    line1.title = data.source?.dbFile || '';
-    footer.appendChild(line1);
-    footer.appendChild(el('div', '', '生成时间：' + new Date(data.generatedAt).toLocaleString('zh-CN', { hour12: false })));
-    footer.appendChild(el('div', '', data.source?.tokenNote || ''));
-    footer.appendChild(el('div', '', '上下文为各会话最新快照，不受顶部时间窗口影响。'));
-    footer.appendChild(el('div', '', data.source?.privacy || ''));
+    appendPager(list, 'context', sessions.length, () => renderContext(state.data), CTX_PAGE_SIZE);
   }
 
   function renderError(error) {
-    const card = document.getElementById('model-card');
-    card.textContent = '';
-    const box = el('div', 'error', '读取失败：' + error.message);
-    card.appendChild(box);
-    const list = document.getElementById('ctx-list');
-    list.textContent = '';
+    const box = document.getElementById('error');
     const hint = IS_HOST
       ? '请确认插件已启用，并重启 Qoder 后重试。'
       : '当前是浏览器预览模式，请用 node server/index.mjs --serve 启动后再打开。';
+    box.hidden = false;
+    box.textContent = '读取失败：' + error.message + ' ' + hint;
+    for (const id of ['daily-card', 'session-card', 'model-card']) {
+      const card = document.getElementById(id);
+      if (!card) continue;
+      card.textContent = '';
+      card.appendChild(el('div', 'empty', '加载失败'));
+    }
+    const list = document.getElementById('ctx-list');
+    list.textContent = '';
     list.appendChild(el('div', 'card empty', hint));
+    document.querySelectorAll('#kpis .kpi .value').forEach((node) => { node.textContent = '—'; });
   }
 
   function renderData(data) {
+    ensurePrice(data);
+    document.getElementById('error').hidden = true;
     renderKpis(data);
+    renderDaily(data);
+    renderSessions(data);
     renderModels(data);
     renderContext(data);
-    renderFooter(data);
+  }
+
+  function setTab(name) {
+    state.tab = name;
+    document.querySelectorAll('#nav button').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === name);
+    });
+    document.querySelectorAll('.panel').forEach((panel) => {
+      panel.hidden = panel.dataset.panel !== name;
+    });
   }
 
   function setBusy(delta) {
@@ -435,6 +761,7 @@
       const data = await fetchData(days, force);
       if (token !== requestSeq) return;
       state.data = data;
+      resetPaging();
       renderData(data);
     } catch (error) {
       if (token !== requestSeq) return;
@@ -444,20 +771,62 @@
     }
   }
 
-  document.getElementById('tabs').addEventListener('click', (event) => {
+  document.getElementById('range').addEventListener('click', (event) => {
     const btn = event.target.closest('button[data-days]');
     if (!btn) return;
     state.days = Number(btn.dataset.days) || 7;
-    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('#range button').forEach((b) => b.classList.toggle('active', b === btn));
     load(state.days);
   });
+
+  document.getElementById('nav').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-tab]');
+    if (!btn) return;
+    setTab(btn.dataset.tab);
+  });
+
   document.getElementById('refresh').addEventListener('click', () => load(state.days, { force: true }));
 
+  document.getElementById('price').addEventListener('change', (event) => {
+    const n = Number(event.target.value);
+    if (!Number.isFinite(n) || n < 0) {
+      syncPriceControls(state.data);
+      return;
+    }
+    priceState.value = n;
+    saveStoredPrice();
+    if (state.data) renderData(state.data);
+  });
+
+  document.getElementById('currency').addEventListener('change', (event) => {
+    if (event.target.value === '$' || event.target.value === '¥') {
+      priceState.symbol = event.target.value;
+      saveStoredPrice();
+      if (state.data) renderData(state.data);
+    }
+  });
+
+  document.getElementById('price-reset').addEventListener('click', () => {
+    try {
+      localStorage.removeItem(PRICE_KEY);
+      localStorage.removeItem(CURRENCY_KEY);
+    } catch {
+      // 忽略
+    }
+    priceState.value = null;
+    priceState.symbol = '¥';
+    if (state.data) {
+      ensurePrice(state.data);
+      renderData(state.data);
+    }
+  });
+
   async function boot() {
+    loadStoredPrice();
     if (IS_HOST) {
       try {
         const host = await rpc('ui/initialize', {
-          appInfo: { name: 'qoder-usage-context', version: '0.1.0' },
+          appInfo: { name: 'qoder-usage-context', version: '0.3.8' },
           appCapabilities: {},
           protocolVersion: '2026-01-26',
         });
