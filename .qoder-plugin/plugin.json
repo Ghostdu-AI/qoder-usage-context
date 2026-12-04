@@ -1,8 +1,8 @@
 {
   "name": "qoder-usage-context",
   "displayName": "用量与上下文管家",
-  "version": "0.3.4",
-  "description": "本地读取 Qoder 会话数据：按模型展示 Credits、输入/输出 Token、缓存命中率与新增量（输入−缓存读+输出），并提供上下文占用体检。只读、不上传，界面可固定在左侧栏。",
+  "version": "0.3.8",
+  "description": "本地读取 Qoder 会话数据：按模型展示 Credits、费用估算、请求数、首字耗时、输入/输出 Token、缓存命中率与新增量（输入−缓存读+输出），提供独立会话明细和上下文占用体检。只读、不上传，界面可固定在左侧栏。",
   "author": {
     "name": "本地自建"
   },
@@ -10,7 +10,10 @@
   "keywords": [
     "usage",
     "credits",
+    "cost",
     "tokens",
+    "latency",
+    "requests",
     "context",
     "dashboard",
     "用量",
