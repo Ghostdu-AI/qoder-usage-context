@@ -264,7 +264,7 @@
     const card = document.getElementById('model-card');
     card.textContent = '';
     const rows = data.usage.byModel || [];
-    document.getElementById('model-note').textContent = rows.length ? '按 Credits 排序 · 输入含缓存' : '';
+    document.getElementById('model-note').textContent = rows.length ? '按 Credits 排序 · 已扣除缓存读' : '';
     if (!rows.length) {
       const empty = el('div', 'empty', '窗口内没有用量记录。先在 Qoder 里完成一次对话，再刷新。');
       card.appendChild(empty);
@@ -273,10 +273,9 @@
     const table = el('table');
     const thead = el('thead');
     const hr = el('tr');
-    ['模型', 'Credits', '输入', '输出', '缓存命中', '新增'].forEach((h) => {
+    ['模型', 'Credits', '新增输入', '输出', '缓存命中'].forEach((h) => {
       const th = el('th', '', h);
-      if (h === '输入') th.title = '输入已包含缓存读';
-      if (h === '新增') th.title = '输入 − 缓存读 + 输出';
+      if (h === '新增输入') th.title = '输入 − 缓存读';
       hr.appendChild(th);
     });
     thead.appendChild(hr);
@@ -292,22 +291,19 @@
       tr.appendChild(el('td', '', fmtNum(m.credits)));
       if (!m.hasTokenData) {
         const unreported = '未上报';
-        for (let i = 0; i < 4; i += 1) {
+        for (let i = 0; i < 3; i += 1) {
           const cell = el('td', '', unreported);
           cell.title = '该模型在本机日志里没有 token 明细，只记录 Credits';
           tr.appendChild(cell);
         }
       } else {
-        const inputCell = el('td', '', fmtTokens(m.input));
-        inputCell.title = `含缓存读 ${fmtTokens(m.cacheRead)} · 未缓存 ${fmtTokens(Math.max(0, m.input - m.cacheRead))}`;
+        const inputCell = el('td', '', fmtTokens(m.newInputTokens));
+        inputCell.title = `原始输入 ${fmtTokens(m.input)} · 其中缓存读 ${fmtTokens(m.cacheRead)}`;
         tr.appendChild(inputCell);
         tr.appendChild(el('td', '', fmtTokens(m.output)));
         const hit = el('td', '', m.cacheHitRate === null ? '—' : m.cacheHitRate + '%');
         hit.title = `缓存读 ${fmtTokens(m.cacheRead)} · 未缓存输入 ${fmtTokens(Math.max(0, m.input - m.cacheRead))}`;
         tr.appendChild(hit);
-        const total = el('td', '', fmtTokens(m.newTokens));
-        total.title = `输入 ${fmtTokens(m.input)} − 缓存读 ${fmtTokens(m.cacheRead)} + 输出 ${fmtTokens(m.output)}`;
-        tr.appendChild(total);
       }
       tbody.appendChild(tr);
     });
