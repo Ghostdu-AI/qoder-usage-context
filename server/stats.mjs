@@ -6,13 +6,23 @@ import { fileURLToPath } from 'node:url';
 import { tableExists } from './store.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const INDEX_VERSION = 2;
+const INDEX_VERSION = 3;
 const INDEX_FILE = path.resolve(HERE, '..', '.cache', 'jsonl-index.json');
 const FALLBACK_INDEX_FILE = path.join(os.tmpdir(), 'qoder-usage-context-index.json');
 const CHUNK_SIZE = 8 * 1024 * 1024;
 const MAX_INDEX_DAYS = 400;
 
 const DAY_MS = 86400000;
+const MAX_FIRST_TOKEN_MS = 180000;
+const SESSION_LIST_LIMIT = 200;
+const DEFAULT_PRICE_PER_CREDIT = 40 / 1000;
+const DEFAULT_PRICING = {
+  currency: 'CNY',
+  symbol: '¥',
+  pricePerCredit: round(DEFAULT_PRICE_PER_CREDIT, 6),
+  source: '¥40 / 1,000 Credits',
+  note: '按 Credits × 人民币单价估算，不是实际账单；单价可在界面调整。',
+};
 const CONTEXT_LABELS = {
   system_prompt: '系统提示',
   system_tools: '系统工具',
@@ -51,6 +61,67 @@ function round(n, digits = 2) {
   if (!Number.isFinite(n)) return 0;
   const k = 10 ** digits;
   return Math.round(n * k) / k;
+}
+
+function envPrice(name) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function creditPricing() {
+  const cny = envPrice('QODER_CREDIT_PRICE_CNY');
+  if (cny !== null) {
+    return { ...DEFAULT_PRICING, pricePerCredit: round(cny, 6), source: '自定义人民币单价' };
+  }
+  const usd = envPrice('QODER_CREDIT_PRICE_USD');
+  if (usd !== null) {
+    return {
+      currency: 'USD',
+      symbol: '$',
+      pricePerCredit: round(usd, 6),
+      source: '自定义美元单价',
+      note: '按 Credits × 美元单价估算，不是实际账单；单价可在界面调整。',
+    };
+  }
+  return { ...DEFAULT_PRICING };
+}
+
+function costOf(credits, pricePerCredit) {
+  return round((Number(credits) || 0) * (Number(pricePerCredit) || 0), 4);
+}
+
+function firstTokenDelta(firstAt, startedAt) {
+  const a = Number(firstAt);
+  const b = Number(startedAt);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return null;
+  const delta = a - b;
+  if (delta < 0 || delta > MAX_FIRST_TOKEN_MS) return null;
+  return Math.round(delta);
+}
+
+function latencySummary(values) {
+  const list = (values || []).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  if (!list.length) return { avg: null, p50: null, p90: null, samples: 0 };
+  const sum = list.reduce((total, n) => total + n, 0);
+  const pick = (p) => list[Math.min(list.length - 1, Math.max(0, Math.floor((list.length - 1) * p)))];
+  return {
+    avg: Math.round(sum / list.length),
+    p50: pick(0.5),
+    p90: pick(0.9),
+    samples: list.length,
+  };
+}
+
+function latencyFields(values) {
+  const summary = latencySummary(values);
+  return {
+    avgFirstTokenMs: summary.avg,
+    p50FirstTokenMs: summary.p50,
+    p90FirstTokenMs: summary.p90,
+    firstTokenSamples: summary.samples,
+  };
 }
 
 export function normalizeModel(model) {
@@ -120,8 +191,12 @@ function emptyUsage() {
     cacheReadTokens: 0,
     cacheWriteTokens: 0,
     messages: 0,
+    userMessages: 0,
+    assistantMessages: 0,
     requests: 0,
+    loggedRequests: 0,
     sessions: 0,
+    latency: [],
     byDay: new Map(),
     byModel: new Map(),
     topSessions: new Map(),
@@ -131,7 +206,16 @@ function emptyUsage() {
 
 function dayBucket(map, key) {
   if (!map.has(key)) {
-    map.set(key, { date: key, credits: 0, tokens: 0, processedTokens: 0, messages: 0, requests: 0 });
+    map.set(key, {
+      date: key,
+      credits: 0,
+      tokens: 0,
+      processedTokens: 0,
+      messages: 0,
+      requests: 0,
+      loggedRequests: 0,
+      latency: [],
+    });
   }
   return map.get(key);
 }
@@ -150,6 +234,8 @@ function modelBucket(map, model) {
       totalTokens: 0,
       messages: 0,
       requests: 0,
+      loggedRequests: 0,
+      latency: [],
     });
   }
   return map.get(key);
@@ -212,7 +298,7 @@ function serializeIndex() {
         models[model] = [m.tokens, m.input, m.output, m.cacheRead, m.cacheWrite, m.totalTokens, m.requests];
       }
       const sessions = {};
-      for (const [sid, s] of day.sessions) sessions[sid] = [s.tokens, s.requests];
+      for (const [sid, s] of day.sessions) sessions[sid] = [s.tokens, s.requests, s.input, s.output, s.cacheRead];
       days[key] = { t: day.tokens, r: day.requests, m: models, s: sessions };
     }
     files[file] = {
@@ -247,7 +333,13 @@ function hydrateIndex(raw) {
       }
       const sessions = new Map();
       for (const [sid, s] of Object.entries(day.s || {})) {
-        sessions.set(sid, { tokens: s[0] || 0, requests: s[1] || 0 });
+        sessions.set(sid, {
+          tokens: s[0] || 0,
+          requests: s[1] || 0,
+          input: s[2] || 0,
+          output: s[3] || 0,
+          cacheRead: s[4] || 0,
+        });
       }
       days.set(key, { tokens: day.t || 0, requests: day.r || 0, models, sessions });
     }
@@ -365,11 +457,14 @@ function ingestLines(text, entry, sessionId, isSubagent) {
     if (!isSubagent) {
       let s = day.sessions.get(sessionId);
       if (!s) {
-        s = { tokens: 0, requests: 0 };
+        s = { tokens: 0, requests: 0, input: 0, output: 0, cacheRead: 0 };
         day.sessions.set(sessionId, s);
       }
       s.tokens += total;
       s.requests += 1;
+      s.input += input;
+      s.output += output;
+      s.cacheRead += cacheRead;
     }
   }
 }
@@ -526,7 +621,10 @@ function aggregateWindow(since) {
       out.cacheWriteTokens += dayCacheWrite;
       for (const [sid, s] of day.sessions) {
         const bucket = out.bySession.get(sid) || { tokens: 0, requests: 0 };
-        bucket.tokens += s.tokens;
+        const sessionNew = Number.isFinite(s.input)
+          ? Math.max(0, (s.input || 0) - (s.cacheRead || 0) + (s.output || 0))
+          : s.tokens;
+        bucket.tokens += sessionNew;
         bucket.requests += s.requests;
         out.bySession.set(sid, bucket);
       }
@@ -547,51 +645,113 @@ function loadMessageRows(db, force) {
   }
   const hasSessions = tableExists(db, 'chat_sessions');
   const sql = hasSessions
-    ? `SELECT m.session_id, m.created_at, m.role, m.turn_credits, m.turn_total_tokens, s.model, s.title
+    ? `SELECT m.session_id, m.message_id, m.created_at, m.turn_started_at, m.role,
+              m.turn_credits, m.turn_total_tokens, s.model, s.title, s.cwd
        FROM chat_session_messages m
        LEFT JOIN chat_sessions s ON s.session_id = m.session_id`
-    : `SELECT session_id, created_at, role, turn_credits, turn_total_tokens, NULL AS model, NULL AS title
+    : `SELECT session_id, message_id, created_at, turn_started_at, role,
+              turn_credits, turn_total_tokens, NULL AS model, NULL AS title, NULL AS cwd
        FROM chat_session_messages`;
   const rows = db.prepare(sql).all();
   rowsCache.set(db, { at: Date.now(), rows });
   return rows;
 }
 
+const TURNS_TTL = 60000;
+const turnsCache = new WeakMap();
+
+function loadTurnDetails(db, force = false) {
+  const cached = turnsCache.get(db);
+  if (!force && cached && Date.now() - cached.at < TURNS_TTL) return cached.map;
+  const map = new Map();
+  if (tableExists(db, 'chat_session_messages')) {
+    try {
+      const rows = db.prepare(`
+        SELECT m.message_id AS messageId,
+               COALESCE(json_extract(m.payload_json, '$.turnMetrics.turnCount'), 0) AS turnCount,
+               (SELECT MIN(julianday(json_extract(p.value, '$.startedAt')))
+                  FROM json_each(m.payload_json, '$.parts') p
+                 WHERE json_extract(p.value, '$.type') = 'thinking'
+                   AND json_extract(p.value, '$.startedAt') IS NOT NULL) AS firstStartedJd
+          FROM chat_session_messages m
+         WHERE m.role = 'assistant'
+           AND m.payload_json IS NOT NULL
+           AND json_valid(m.payload_json)
+      `).all();
+      for (const row of rows) {
+        const firstTokenAt = row.firstStartedJd
+          ? (Number(row.firstStartedJd) - 2440587.5) * DAY_MS
+          : null;
+        map.set(row.messageId, {
+          requests: Math.max(1, Number(row.turnCount) || 0),
+          firstTokenAt: Number.isFinite(firstTokenAt) ? firstTokenAt : null,
+        });
+      }
+    } catch {
+      // JSON1 不可用时退回：每条助手消息按 1 次请求计，首字耗时不可用。
+    }
+  }
+  turnsCache.set(db, { at: Date.now(), map });
+  return map;
+}
+
 function dbUsage(db, since, force = false) {
   const usage = emptyUsage();
   const rows = loadMessageRows(db, force);
+  const turns = loadTurnDetails(db, force);
   const sessions = new Set();
   for (const row of rows) {
+    if (row.role !== 'user' && row.role !== 'assistant') continue;
     const ts = Number(row.created_at) || 0;
     if (ts && ts < since) continue;
     const key = ts ? dayKey(ts) : dayKey(Date.now());
     const credits = Number(row.turn_credits) || 0;
     const tokens = Number(row.turn_total_tokens) || 0;
+    const detail = row.role === 'assistant' ? turns.get(row.message_id) : null;
+    const requests = row.role === 'assistant' ? Math.max(1, Number(detail?.requests) || 0) : 0;
+    const firstTokenMs = row.role === 'assistant' && detail?.firstTokenAt
+      ? firstTokenDelta(detail.firstTokenAt, Number(row.turn_started_at) || ts)
+      : null;
     const day = dayBucket(usage.byDay, key);
     const model = modelBucket(usage.byModel, row.model);
     day.credits += credits;
     day.messages += 1;
+    day.requests += requests;
+    if (firstTokenMs !== null) day.latency.push(firstTokenMs);
     model.credits += credits;
     model.messages += 1;
+    model.requests += requests;
+    if (firstTokenMs !== null) model.latency.push(firstTokenMs);
     usage.credits += credits;
     usage.tokens += tokens;
     usage.messages += 1;
+    usage.requests += requests;
+    if (row.role === 'user') usage.userMessages += 1;
+    else usage.assistantMessages += 1;
+    if (firstTokenMs !== null) usage.latency.push(firstTokenMs);
     if (row.session_id) {
       sessions.add(row.session_id);
       const s = usage.topSessions.get(row.session_id) || {
         sessionId: row.session_id,
         title: row.title || '',
         model: normalizeModel(row.model),
+        cwd: row.cwd || '',
         credits: 0,
         tokens: 0,
         messages: 0,
+        requests: 0,
+        loggedRequests: 0,
+        latency: [],
         updatedAt: 0,
       };
       s.credits += credits;
       s.tokens += tokens;
       s.messages += 1;
+      s.requests += requests;
+      if (firstTokenMs !== null) s.latency.push(firstTokenMs);
       s.updatedAt = Math.max(s.updatedAt, ts);
       if (!s.title && row.title) s.title = row.title;
+      if (!s.cwd && row.cwd) s.cwd = row.cwd;
       usage.topSessions.set(row.session_id, s);
     }
   }
@@ -609,7 +769,7 @@ export async function buildUsage(db, days, { force = false } = {}) {
     const day = dayBucket(base.byDay, key);
     day.tokens += value.tokens;
     day.processedTokens += value.processedTokens;
-    day.requests += value.requests;
+    day.loggedRequests += value.requests;
   }
   for (const [model, value] of scanned.byModel) {
     const m = modelBucket(base.byModel, model);
@@ -619,13 +779,14 @@ export async function buildUsage(db, days, { force = false } = {}) {
     m.cacheRead += value.cacheRead;
     m.cacheWrite += value.cacheWrite;
     m.totalTokens += value.totalTokens;
-    m.requests += value.requests;
+    m.loggedRequests += value.requests;
   }
   const hasTokenData = scanned.requests > 0 || scanned.tokens > 0;
   for (const [sessionId, value] of scanned.bySession) {
     const s = base.topSessions.get(sessionId);
     if (s) {
       s.tokens = hasTokenData ? value.tokens : s.tokens + value.tokens;
+      s.loggedRequests = value.requests;
     }
   }
 
@@ -634,9 +795,26 @@ export async function buildUsage(db, days, { force = false } = {}) {
   base.outputTokens = scanned.outputTokens;
   base.cacheReadTokens = scanned.cacheReadTokens;
   base.cacheWriteTokens = scanned.cacheWriteTokens;
-  base.requests = scanned.requests;
+  base.loggedRequests = scanned.requests;
   const processedTokens = hasTokenData ? base.inputTokens + base.outputTokens : base.tokens;
   const cacheBase = base.inputTokens;
+  const pricing = creditPricing();
+  const latency = latencySummary(base.latency);
+
+  const sessionObjects = [...base.topSessions.values()]
+    .sort((a, b) => b.credits - a.credits || b.requests - a.requests || b.updatedAt - a.updatedAt)
+    .map((s) => {
+      const named = displayModel(s.model);
+      const { latency: values, ...rest } = s;
+      return {
+        ...rest,
+        credits: round(s.credits),
+        cost: costOf(s.credits, pricing.pricePerCredit),
+        modelDisplay: named.display,
+        modelAlias: named.alias,
+        ...latencyFields(values),
+      };
+    });
 
   return {
     since,
@@ -653,33 +831,56 @@ export async function buildUsage(db, days, { force = false } = {}) {
     cacheHitRate: cacheBase > 0 ? round((base.cacheReadTokens / cacheBase) * 100, 1) : null,
     hasTokenData,
     messages: base.messages,
+    userMessages: base.userMessages,
+    assistantMessages: base.assistantMessages,
     requests: base.requests,
+    loggedRequests: base.loggedRequests,
     sessions: base.sessions,
+    avgFirstTokenMs: latency.avg,
+    p50FirstTokenMs: latency.p50,
+    p90FirstTokenMs: latency.p90,
+    firstTokenSamples: latency.samples,
+    firstTokenCoverage: base.assistantMessages
+      ? round((latency.samples / base.assistantMessages) * 100, 1)
+      : 0,
+    cost: costOf(base.credits, pricing.pricePerCredit),
+    pricing,
     byDay: [...base.byDay.values()]
       .sort((a, b) => a.date.localeCompare(b.date))
-      .map((d) => ({ ...d, credits: round(d.credits) })),
+      .map((d) => {
+        const { latency: values, ...rest } = d;
+        return {
+          ...rest,
+          credits: round(d.credits),
+          cost: costOf(d.credits, pricing.pricePerCredit),
+          ...latencyFields(values),
+        };
+      }),
     byModel: [...base.byModel.values()]
-      .sort((a, b) => b.credits - a.credits || b.totalTokens - a.totalTokens)
+      .sort((a, b) => b.credits - a.credits || b.requests - a.requests || b.totalTokens - a.totalTokens)
       .map((m) => {
         const named = displayModel(m.model);
-        const cacheBase = m.input;
+        const { latency: values, ...rest } = m;
+        const modelCacheBase = m.input;
         return {
-          ...m,
+          ...rest,
           credits: round(m.credits),
+          cost: costOf(m.credits, pricing.pricePerCredit),
           displayName: named.display,
           alias: named.alias,
           totalTokens: m.totalTokens,
           newTokens: Math.max(0, m.input - m.cacheRead + m.output),
           newInputTokens: Math.max(0, m.input - m.cacheRead),
           processedTokens: m.input + m.output,
-          hasTokenData: m.requests > 0,
-          cacheHitRate: cacheBase > 0 ? round((m.cacheRead / cacheBase) * 100, 1) : null,
+          hasTokenData: m.loggedRequests > 0,
+          cacheHitRate: modelCacheBase > 0 ? round((m.cacheRead / modelCacheBase) * 100, 1) : null,
+          ...latencyFields(values),
         };
       }),
-    topSessions: [...base.topSessions.values()]
-      .sort((a, b) => b.credits - a.credits || b.tokens - a.tokens)
-      .slice(0, 10)
-      .map((s) => ({ ...s, credits: round(s.credits) })),
+    topSessions: sessionObjects.slice(0, 10),
+    sessionList: sessionObjects.slice(0, SESSION_LIST_LIMIT),
+    sessionListTotal: sessionObjects.length,
+    sessionListTruncated: sessionObjects.length > SESSION_LIST_LIMIT,
     tokenScan: {
       filesScanned: scanned.filesScanned,
       filesSkipped: scanned.filesSkipped,
@@ -762,7 +963,7 @@ export function buildContext(db, { limit = 10, sessionId = null, threshold = 0.8
 
 export async function buildDashboard(db, dbFile, days, options = {}) {
   const usage = await buildUsage(db, days, options);
-  const context = buildContext(db, { limit: 12 });
+  const context = buildContext(db, { limit: 100 });
   return {
     generatedAt: Date.now(),
     source: {
@@ -770,6 +971,9 @@ export async function buildDashboard(db, dbFile, days, options = {}) {
       days: Math.min(365, Math.max(1, Number(days) || 1)),
       rangeStart: usage.since,
       tokenNote: 'Credits 来自本机 main.sqlite 的每轮计费，计费以它为准。输入已包含缓存读；新增 Token = 输入 − 缓存读 + 输出；缓存命中率 = 缓存读 ÷ 输入。内置模型未上报 token 时显示“未上报”。',
+      requestNote: '请求数来自 main.sqlite 每轮 turnMetrics.turnCount 之和，同一轮内的多次模型调用也计入；日志请求数来自会话日志，口径更窄。',
+      latencyNote: '首字耗时为每轮首个 thinking 时间戳减轮次开始时间（上限 180 秒），只统计有思考时间戳的轮次，不是服务端 TTFT。',
+      costNote: `费用按 Credits × 人民币单价估算，默认 ${usage.pricing.source}；不是实际账单，可在界面调整单价。`,
       privacy: '只读本机会话数据，不读取对话正文，不上传。',
     },
     usage,
