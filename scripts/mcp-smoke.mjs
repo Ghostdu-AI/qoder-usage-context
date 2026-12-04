@@ -79,7 +79,10 @@ try {
   const usage = await request('tools/call', { name: 'usage_summary', arguments: { days: 7, group_by: 'model' } });
   const usageData = usage.structuredContent;
   if (typeof usageData.credits !== 'number') fail('usage_summary 未返回 credits');
-  console.log('usage_summary:', usageData.credits, 'credits,', usageData.messages, 'messages,', usageData.sessions, 'sessions');
+  if (typeof usageData.requests !== 'number') fail('usage_summary 未返回 requests');
+  if (typeof usageData.cost !== 'number') fail('usage_summary 未返回 cost');
+  if (!Array.isArray(usageData.topSessions)) fail('usage_summary 未返回 topSessions');
+  console.log('usage_summary:', usageData.credits, 'credits,', usageData.requests, 'requests, cost', usageData.cost, ', first-token', usageData.avgFirstTokenMs, 'ms,', usageData.sessions, 'sessions');
   console.log('文本输出:', usage.content?.[0]?.text?.split('\n')[0]);
 
   const ctx = await request('tools/call', { name: 'context_status', arguments: { limit: 3 } });
@@ -91,6 +94,7 @@ try {
   const resource = await request('resources/read', { uri: resources.resources[0].uri });
   const html = resource.contents?.[0]?.text || '';
   if (!html.includes('用量与上下文管家')) fail('UI HTML 内容异常');
+  if (!html.includes('data-panel="sessions"')) fail('UI 缺少独立会话 Tab');
   console.log('resources/read:', resource.contents[0].mimeType, html.length, 'chars');
 
   console.log('冒烟通过');
