@@ -14,8 +14,9 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
-const VERSION = '0.3.4';
+const VERSION = '0.3.8';
 const SERVER_NAME = 'qoder-usage-context';
+const RELAY_BASE = (process.env.QODER_RELAY_URL || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const RESOURCE_URI = `ui://qoder-usage-context/dashboard/v${VERSION}.html`;
 const UI_META = {
   ui: { resourceUri: RESOURCE_URI },
@@ -47,7 +48,7 @@ const TOOLS = [
   {
     name: 'dashboard_data',
     title: '用量与上下文看板',
-    description: '打开 Qoder 本机用量与上下文看板：Credits/Token 用量、按模型分布、上下文占用与压缩风险。只读本地数据。',
+    description: '打开 Qoder 本机用量与上下文看板：Credits/费用估算、Token、请求数、首字耗时、按模型分布、独立会话明细、上下文占用与压缩风险。只读本地数据。',
     inputSchema: daysSchema,
     annotations: { readOnlyHint: true, openWorldHint: false },
     _meta: UI_META,
@@ -55,7 +56,7 @@ const TOOLS = [
   {
     name: 'usage_summary',
     title: '用量汇总',
-    description: '汇总指定窗口内的 Credits 与 Token 明细（输入、输出、缓存命中率、新增量），可按模型或按天分组。新增 = 输入 − 缓存读 + 输出。Credits 来自 main.sqlite；Token 来自会话日志中可测到的请求，内置模型未上报时明确返回未上报，不做估算。',
+    description: '汇总指定窗口内的 Credits、费用估算、请求数、首字耗时与 Token 明细（输入、输出、缓存命中率、新增量），可按模型或按天分组。新增 = 输入 − 缓存读 + 输出。请求数来自 main.sqlite 的每轮 turnCount；首字耗时是 thinking 时间戳代理值；费用按 Credits × 单价估算，不是账单。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -93,6 +94,38 @@ const TOOLS = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'relay_status',
+    title: '中继器状态',
+    description: '查看本机 opencode-go 中继器是否运行、监听端口、已配置请求头数量与配置文件路径。只读。',
+    inputSchema: emptySchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'relay_config_get',
+    title: '读取中继器请求头',
+    description: '读取中继器当前的自定义请求头配置。返回值包含请求头名称和值，仅在本机使用。',
+    inputSchema: emptySchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'relay_config_set',
+    title: '保存中继器请求头',
+    description: '覆盖保存中继器的自定义请求头，保存后立即生效，无需重启。传空对象表示清空。x-opencode-session 由中继器自动维护，不允许手动配置。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        headers: {
+          type: 'object',
+          additionalProperties: { type: 'string' },
+          description: '请求头对象，例如 {"authorization":"Bearer ..."}。',
+        },
+      },
+      required: ['headers'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, openWorldHint: false },
   },
 ];
 
@@ -132,9 +165,31 @@ function fmtTokens(value) {
   return fmtNumber(n);
 }
 
+function fmtDuration(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return '—';
+  if (n < 1000) return `${Math.round(n)}ms`;
+  if (n < 60000) return `${(n / 1000).toFixed(1)}s`;
+  const minutes = Math.floor(n / 60000);
+  const seconds = Math.round((n % 60000) / 1000);
+  return `${minutes}m${seconds ? ` ${seconds}s` : ''}`;
+}
+
+function fmtCost(value, pricing) {
+  const n = Number(value) || 0;
+  const symbol = pricing?.symbol || '¥';
+  if (n === 0) return `${symbol}0.00`;
+  if (n < 0.01) return `${symbol}${n.toFixed(4)}`;
+  if (n < 1) return `${symbol}${n.toFixed(3)}`;
+  return `${symbol}${n.toFixed(2)}`;
+}
+
 function usageText(usage, days, groupBy) {
+  const latency = usage.firstTokenSamples
+    ? `首字 ${fmtDuration(usage.avgFirstTokenMs)}（中位 ${fmtDuration(usage.p50FirstTokenMs)} · P90 ${fmtDuration(usage.p90FirstTokenMs)} · ${usage.firstTokenSamples} 次可测，覆盖 ${usage.firstTokenCoverage}%）`
+    : '首字 —（没有可用的 thinking 时间戳）';
   const lines = [
-    `近 ${days} 天：Credits ${fmtNumber(usage.credits, 2)} · 新增 Token ${usage.hasTokenData ? fmtTokens(usage.newTokens) : '未上报'} · 会话 ${usage.sessions} · 消息 ${usage.messages}`,
+    `近 ${days} 天：Credits ${fmtNumber(usage.credits, 2)} · 费用估算 ${fmtCost(usage.cost, usage.pricing)} · 请求 ${fmtNumber(usage.requests)}（日志 ${fmtNumber(usage.loggedRequests)}） · ${latency} · 新增 Token ${usage.hasTokenData ? fmtTokens(usage.newTokens) : '未上报'} · 会话 ${usage.sessions} · 消息 ${usage.messages}`,
   ];
   if (usage.hasTokenData) {
     const hit = usage.cacheHitRate === null ? '—' : usage.cacheHitRate + '%';
@@ -144,21 +199,27 @@ function usageText(usage, days, groupBy) {
   }
   if (groupBy === 'day') {
     for (const day of usage.byDay.slice(-10)) {
-      lines.push(`${day.date}：Credits ${fmtNumber(day.credits, 2)} · 新增 Token ${fmtTokens(day.tokens)} · 消息 ${day.messages}`);
+      lines.push(
+        `${day.date}：Credits ${fmtNumber(day.credits, 2)} · 费用 ${fmtCost(day.cost, usage.pricing)} · 请求 ${fmtNumber(day.requests)} · 首字 ${day.firstTokenSamples ? fmtDuration(day.avgFirstTokenMs) : '—'} · 新增 Token ${fmtTokens(day.tokens)} · 消息 ${day.messages}`
+      );
     }
   } else {
     for (const model of usage.byModel.slice(0, 8)) {
+      const modelLatency = model.firstTokenSamples
+        ? `首字 ${fmtDuration(model.avgFirstTokenMs)}（${model.firstTokenSamples} 次）`
+        : '首字 —';
+      const base = `${model.displayName}：请求 ${fmtNumber(model.requests)} · Credits ${fmtNumber(model.credits, 2)} · 费用 ${fmtCost(model.cost, usage.pricing)} · ${modelLatency}`;
       if (!model.hasTokenData) {
-        lines.push(`${model.displayName}：Credits ${fmtNumber(model.credits, 2)} · Token 未上报（本机日志没有该模型的用法明细）`);
+        lines.push(`${base} · Token 未上报（本机日志没有该模型的用法明细）`);
         continue;
       }
       const hit = model.cacheHitRate === null ? '—' : model.cacheHitRate + '%';
       lines.push(
-        `${model.displayName}：Credits ${fmtNumber(model.credits, 2)} · 新增输入 ${fmtTokens(model.newInputTokens)} · 输出 ${fmtTokens(model.output)} · 缓存命中 ${hit}`
+        `${base} · 新增输入 ${fmtTokens(model.newInputTokens)} · 输出 ${fmtTokens(model.output)} · 缓存命中 ${hit}`
       );
     }
   }
-  lines.push('说明：Credits 来自本机 main.sqlite 的每轮计费；输入已包含缓存读，新增 Token = 输入 − 缓存读 + 输出，缓存命中率 = 缓存读 ÷ 输入。内置模型未上报 token 时只显示 Credits。');
+  lines.push(`说明：请求数 = main.sqlite 每轮 turnMetrics.turnCount 之和，同一轮内的多次模型调用也计入；日志请求数为会话日志口径。首字耗时 = 每轮首个 thinking 时间戳 − 轮次开始时间（上限 180 秒），只统计有思考时间戳的轮次，不是服务端 TTFT。费用 = Credits × 人民币单价，默认 ${usage.pricing.source}，不是实际账单。内置模型未上报 token 时只显示 Credits。`);
   return lines.join('\n');
 }
 
@@ -205,13 +266,49 @@ async function dashboardData(args, force = false) {
   return task;
 }
 
+async function relayFetch(pathname, options = {}) {
+  const url = `${RELAY_BASE}${pathname}`;
+  let res;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers: {
+        'content-type': 'application/json',
+        'x-relay-admin': '1',
+        ...(options.headers || {}),
+      },
+      signal: AbortSignal.timeout(6000),
+    });
+  } catch (error) {
+    throw new Error(`连接中继器失败（${RELAY_BASE}）：${error.message}`);
+  }
+  const text = await res.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { raw: text };
+  }
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.error || `中继器返回 HTTP ${res.status}`);
+  }
+  return data;
+}
+
+function relayHeadersText(data) {
+  const names = Object.keys(data.headers || {});
+  const where = data.configPath ? ` · 配置文件 ${data.configPath}` : '';
+  if (!names.length) return `中继器当前没有自定义请求头${where}`;
+  return `中继器当前有 ${names.length} 个自定义请求头：${names.join('、')}${where}`;
+}
+
 async function callTool(name, args = {}) {
   if (name === 'dashboard_data') {
     const force = args.refresh === true;
     const data = await dashboardData(args, force);
     const days = data.source.days;
     return textResult(
-      `已读取近 ${days} 天数据：Credits ${fmtNumber(data.usage.credits, 2)}，新增 Token ${data.usage.hasTokenData ? fmtTokens(data.usage.newTokens) : '未上报'}，${data.context.riskyCount} 个会话上下文偏紧。`,
+      `已读取近 ${days} 天数据：Credits ${fmtNumber(data.usage.credits, 2)}，费用约 ${fmtCost(data.usage.cost, data.usage.pricing)}，请求 ${fmtNumber(data.usage.requests)}，首字 ${data.usage.firstTokenSamples ? fmtDuration(data.usage.avgFirstTokenMs) : '—'}，新增 Token ${data.usage.hasTokenData ? fmtTokens(data.usage.newTokens) : '未上报'}，${data.context.riskyCount} 个会话上下文偏紧。`,
       data
     );
   }
@@ -229,9 +326,21 @@ async function callTool(name, args = {}) {
       newInputTokens: usage.newInputTokens,
       processedTokens: usage.processedTokens,
       messages: usage.messages,
+      userMessages: usage.userMessages,
+      assistantMessages: usage.assistantMessages,
       sessions: usage.sessions,
+      requests: usage.requests,
+      loggedRequests: usage.loggedRequests,
+      avgFirstTokenMs: usage.avgFirstTokenMs,
+      p50FirstTokenMs: usage.p50FirstTokenMs,
+      p90FirstTokenMs: usage.p90FirstTokenMs,
+      firstTokenSamples: usage.firstTokenSamples,
+      firstTokenCoverage: usage.firstTokenCoverage,
+      cost: usage.cost,
+      pricing: usage.pricing,
       byDay: usage.byDay,
       byModel: usage.byModel.map((m) => ({ ...m, model: normalizeModel(m.model) })),
+      topSessions: usage.topSessions,
     });
   }
   if (name === 'context_status') {
@@ -250,6 +359,34 @@ async function callTool(name, args = {}) {
     const context = buildContext(db, { limit: 200, threshold });
     context.sessions = context.sessions.filter((s) => s.risk).slice(0, limit);
     return textResult(contextText(context), context);
+  }
+  if (name === 'relay_status') {
+    const data = await relayFetch('/admin/status');
+    const names = Array.isArray(data.headerNames) ? data.headerNames : [];
+    return textResult(
+      `中继器运行中：${data.upstream || RELAY_BASE} · 端口 ${data.port ?? '—'} · PID ${data.pid ?? '—'} · 请求头 ${names.length} 个${data.configPath ? ` · 配置 ${data.configPath}` : ''}`,
+      data
+    );
+  }
+  if (name === 'relay_config_get') {
+    const data = await relayFetch('/admin/config');
+    return textResult(relayHeadersText(data), data);
+  }
+  if (name === 'relay_config_set') {
+    const headers = args.headers && typeof args.headers === 'object' && !Array.isArray(args.headers)
+      ? args.headers
+      : {};
+    const data = await relayFetch('/admin/config', {
+      method: 'PUT',
+      body: JSON.stringify({ headers }),
+    });
+    const names = Object.keys(data.headers || {});
+    return textResult(
+      names.length
+        ? `已保存 ${names.length} 个请求头并立即生效：${names.join('、')}`
+        : '已清空中继器自定义请求头，立即生效。',
+      data
+    );
   }
   throw new Error(`未知工具：${name}`);
 }
