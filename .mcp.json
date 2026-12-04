@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "qoder-usage-context": {
+      "command": "${QODER_NODE_RUNTIME}",
+      "args": [
+        "--experimental-sqlite",
+        "${QODER_PLUGIN_ROOT}/server/index.mjs"
+      ],
+      "timeout": 30000,
+      "env_vars": [
+        "QODER_HOME"
+      ]
+    }
+  }
+}
